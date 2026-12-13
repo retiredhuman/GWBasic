@@ -7,7 +7,7 @@ experimental alternative compiler:
 |------|------------|
 | `gwibasic.py` | The GW-BASIC **interpreter** (with a new simplified Integrated Development Environment) |
 | `gwcbasic.py` | The GW-BASIC **native compiler** (.bas → native Windows .exe, via Microsoft's cl.exe) |
-| `gwzbasic.py` | The GW-BASIC **native compiler — experimental replacement** for gwcbasic (.bas → native Windows .exe via an embedded homegrown c compiler toolchain; no MSVC install needed) |
+| `gwzbasic.py` | The GW-BASIC **native compiler replacement** for gwcbasic (.bas → native Windows .exe via an embedded homegrown c compiler toolchain; no MSVC install needed) |
 
 All three scripts can themselves be packaged with PyInstaller into
 **self-contained .exe files** (`gwibasic.exe`, `gwcbasic.exe`,
@@ -184,7 +184,7 @@ YEAR XSZ YSZ` — plus user `DEF FN` functions.
 
 ## 2. gwcbasic.py / gwcbasic.exe — the Native Compiler (Microsoft C)
 
-> For the experimental, MSVC-free alternative — gwzbasic, which embeds its
+> For the MSVC-free alternative — gwzbasic, which embeds its
 > own C toolchain — see section 3 below.
 
 ### What it is
@@ -246,11 +246,11 @@ inner-loop: edit → `COMPILE` → `CRUN` → `SAVE`.
 
 ---
 
-## 3. gwzbasic.py / gwzbasic.exe — the Experimental Native Compiler
+## 3. gwzbasic.py / gwzbasic.exe — the Native C Compiler
 
 ### What it is
 A single-file **GW-BASIC-to-native compiler** with the same interface as
-gwcbasic — an **experimental replacement** for it. The difference is the
+gwcbasic — a **replacement** for it. The difference is the
 back end: instead of shelling out to Microsoft's `cl.exe`, gwzbasic embeds
 a clean-room x86-64 C compiler and PE linker, as a base64 DLL
 payload. No MSVC install, no external toolchain, and no Python are needed
