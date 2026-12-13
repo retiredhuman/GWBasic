@@ -1,5 +1,4 @@
-[README.md](https://github.com/user-attachments/files/36274682/README.md)
-# GW-BASIC for Windows — gwibasic & gwcbasic
+# GW-BASIC for Windows — gwibasic, gwcbasic & gwzbasic
 
 A modern GW-BASIC remake for Windows, in two single-file programs — plus an
 experimental alternative compiler:
