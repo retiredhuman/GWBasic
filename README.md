@@ -173,7 +173,7 @@ YEAR XSZ YSZ` — plus user `DEF FN` functions.
 
 ---
 
-## 2. gwzbasic.py / gwzbasic.exe — the Native C Compiler
+## 2. gwzbasic.py / gwzbasic.exe — the Native GWBasic Compiler
 
 ### What it is
 A single-file **GW-BASIC-to-native compiler** — a **replacement** for the
