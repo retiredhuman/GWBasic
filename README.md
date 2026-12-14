@@ -205,7 +205,6 @@ toolchain on the build machine and nothing to redistribute.
 | `--vm` | Use the legacy VM (bytecode) codegen — diagnostic fallback only |
 | `--keep-c` | Also save the generated `<name>.c` next to the source |
 | `--c-only` | Generate the .c only; skip the compile/link step |
-| `-h` / `--help` | Show usage |
 
 ### Relationship to gwibasic's COMPILE
 gwibasic's `COMPILE`/`CRUN` use **gwzbasic** (gwzbasic.exe or gwzbasic.py
