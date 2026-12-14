@@ -1,21 +1,17 @@
-# GW-BASIC for Windows — gwibasic, gwcbasic & gwzbasic
+# GW-BASIC for Windows — gwibasic & gwzbasic
 
-A modern GW-BASIC remake for Windows, in two single-file programs — plus an
-experimental alternative compiler:
+A modern GW-BASIC remake for Windows, in two single-file programs:
 
 | File | What it is |
 |------|------------|
 | `gwibasic.py` | The GW-BASIC **interpreter** (with a new simplified Integrated Development Environment) |
-| `gwcbasic.py` | The GW-BASIC **native compiler** (.bas → native Windows .exe, via Microsoft's cl.exe) |
-| `gwzbasic.py` | The GW-BASIC **native compiler replacement** for gwcbasic (.bas → native Windows .exe via an embedded homegrown c compiler toolchain; no MSVC install needed) |
+| `gwzbasic.py` | The GW-BASIC **native compiler** (.bas → native Windows .exe) —a fully self-contained compiler 
 
-All three scripts can themselves be packaged with PyInstaller into
-**self-contained .exe files** (`gwibasic.exe`, `gwcbasic.exe`,
-`gwzbasic.exe`) that run with no Python install needed. And with `gwcbasic`
-(or `gwzbasic`), any BASIC program you write can be compiled into its own
-standalone .exe — no Python, no interpreter, no external files at runtime.
-
-** Comments, suggestions and ideas are welcome
+Both scripts can themselves be packaged with PyInstaller into
+**self-contained .exe files** (`gwibasic.exe`, `gwzbasic.exe`) that run with
+no Python install needed. And with `gwzbasic`, any BASIC program you write
+can be compiled into its own standalone .exe — no Python, no interpreter, no
+external files at runtime.
 
 ---
 
@@ -52,12 +48,10 @@ window, PC-speaker-style sound, and real music playback.
 ### Console commands (the highlighted workflow)
 
 > **★ COMPILE** — builds the current program into a native Windows .exe
-> using the native compiler: **gwzbasic by default**, or the Microsoft C
-> compiler path (gwcbasic) when gwibasic was started with `--mscc`. The
-> chosen compiler (gwzbasic.exe/py or gwcbasic.exe/py) must sit next to
-> gwibasic. COMPILE takes no filename and never touches your .bas: unsaved
-> edits are compiled from a timestamped temporary file, and a later SAVE
-> commits them by renaming. On success you get a one-line summary
+> using the native compiler **gwzbasic** (gwzbasic.exe or gwzbasic.py must
+> sit next to gwibasic). COMPILE takes no filename and never touches your
+> .bas: unsaved edits are compiled from a timestamped temporary file, and a
+> later SAVE commits them by renaming. On success you get a one-line summary
 > (source → exe, size).
 >
 > **★ CRUN** — runs the .exe produced by COMPILE as an independent process
@@ -174,94 +168,23 @@ YEAR XSZ YSZ` — plus user `DEF FN` functions.
 - To package as `gwibasic.exe`: **PyInstaller** (`--windowed` builds are
   handled — the app runs fine with no console).
 - To use `COMPILE` from the console: **gwzbasic** (gwzbasic.exe or
-  gwzbasic.py) sitting in the same folder — the default backend, and it
-  needs nothing else (the C toolchain is embedded). For the Microsoft C
-  compiler path, start gwibasic with `--mscc` and put **gwcbasic**
-  (gwcbasic.exe or gwcbasic.py) in the same folder, plus the MSVC toolchain
-  (see below).
+  gwzbasic.py) sitting in the same folder — it needs nothing else (the C
+  toolchain is embedded).
 
 ---
 
-## 2. gwcbasic.py / gwcbasic.exe — the Native Compiler (Microsoft C)
-
-> For the MSVC-free alternative — gwzbasic, which embeds its
-> own C toolchain — see section 3 below.
+## 2. gwzbasic.py / gwzbasic.exe — the Native C Compiler
 
 ### What it is
-A single-file **GW-BASIC-to-native compiler**. It turns a .bas program into
-a standalone 64-bit Windows .exe with **no Python and no external files
-needed at runtime** — the parser, the C code generator, and the whole C
-runtime are embedded inside gwcbasic.py itself. The compiled program
-mirrors the interpreter's behavior bit-for-bit, including its documented
-quirks.
-
-### How it works
-Per program: **parse → generate C → cl.exe → `<name>.exe` written next to
-the source** (`spawn.bas` → `spawn.exe`).
-
-- **Native codegen (default):** type-specialized, direct-jump C generation
-  — roughly 100x+ faster than the VM on compute-heavy programs, with
-  byte-identical output. Statements the generator can't specialize run as
-  bridge islands through the same runtime, so the native path is a strict
-  superset of the VM path.
-- **Embedded runtime:** the generated .exe links a C runtime providing the
-  console, the graphics window, sound, and files (user32, gdi32, winmm).
-- **Console behavior:** every compiled program starts with a console; the
-  runtime closes it the instant a graphics window opens (double-click and
-  `CRUN` behave identically). A text-only program keeps its console until
-  it exits.
-
-### Commands (command-line usage)
-
-    gwcbasic [options] <prog.bas> [more.bas ...]
-
-| Option | Purpose |
-|--------|---------|
-| *(none)* | Native compile and link each .bas to a self-contained .exe |
-| `--vm` | Use the legacy VM (bytecode) codegen — diagnostic fallback only |
-| `--keep-c` | Also save the generated `<name>.c` next to the source |
-| `--c-only` | Generate the .c only; skip the compile/link step |
-| `-h` / `--help` | Show usage |
-
-Bare names get `.bas` appended automatically; multiple files may be given
-and a summary (`N/M built`) is printed at the end.
-
-### Inside the interpreter: COMPILE and CRUN
-gwibasic's console exposes the compiler directly — **`COMPILE`** builds the
-in-memory program (via **gwzbasic by default**, or via gwcbasic when gwibasic
-was started with `--mscc`; invisibly, with a one-line success summary) and
-**`CRUN`** launches the result as its own process. This is the highlighted
-inner-loop: edit → `COMPILE` → `CRUN` → `SAVE`.
-
-### Tools needed
-- **Python 3** to run `gwcbasic.py` (or use the pre-built `gwcbasic.exe`,
-  which is itself a self-contained PyInstaller package).
-- **Microsoft Visual C++ (MSVC) build tools** — `cl.exe` must be present on
-  the same machine. The build recipe expects a flat MSVC Include layout,
-  e.g. Visual Studio BuildTools with `VC\Tools\MSVC\14.x` and the Windows
-  10 SDK (`10.0.26100.0`); the MSVC and SDK Include/Lib directories are
-  passed to cl.exe directly.
-- Link libraries used: `user32.lib`, `gdi32.lib`, `winmm.lib` (all from the
-  MSVC/SDK install — nothing else to install).
-
----
-
-## 3. gwzbasic.py / gwzbasic.exe — the Native C Compiler
-
-### What it is
-A single-file **GW-BASIC-to-native compiler** with the same interface as
-gwcbasic — a **replacement** for it. The difference is the
-back end: instead of shelling out to Microsoft's `cl.exe`, gwzbasic embeds
-a clean-room x86-64 C compiler and PE linker, as a base64 DLL
-payload. No MSVC install, no external toolchain, and no Python are needed
-on the build machine; the whole toolchain (the C runtime sources, the
-headers, and the code generators) lives inside gwzbasic.py and can be
-packaged with PyInstaller into a self-contained `gwzbasic.exe`.
-
-gwzbasic shares its front end with the other compilers: the same .bas parser
-and the same C code generator (`genc.py` is byte-identical inside gwcbasic and
-gwzbasic), so a program's generated C is the same no matter
-which compiler builds it — only the C→exe back end differs.
+A single-file **GW-BASIC-to-native compiler** — a **replacement** for the
+former `gwcbasic` (the Microsoft-`cl.exe`-based compiler). The difference
+is the back end: instead of shelling out to Microsoft's `cl.exe`, gwzbasic
+embeds a clean-room x86-64 C compiler and PE linker, as a base64 DLL
+payload. It is **fully self-contained** — no MSVC install, no external
+toolchain, and no Python are needed on the build machine; the whole
+toolchain (the C runtime sources, the headers, and the code generators)
+lives inside gwzbasic.py and can be packaged with PyInstaller into a
+self-contained `gwzbasic.exe`.
 
 ### How it works
 Per program: **parse → generate C → C compiler → `<name>.exe`** written next to
@@ -273,7 +196,6 @@ install — instead of the MSVC CRT. The result is a standalone .exe with no
 toolchain on the build machine and nothing to redistribute.
 
 ### Commands (command-line usage)
-Identical to gwcbasic:
 
     gwzbasic [options] <prog.bas> [more.bas ...]
 
@@ -286,9 +208,8 @@ Identical to gwcbasic:
 | `-h` / `--help` | Show usage |
 
 ### Relationship to gwibasic's COMPILE
-gwibasic's `COMPILE`/`CRUN` use **gwzbasic by default** (gwzbasic.exe or
-gwzbasic.py must sit next to gwibasic). Start gwibasic with **`--mscc`** to
-build with the Microsoft C compiler path (gwcbasic + cl.exe) instead.
+gwibasic's `COMPILE`/`CRUN` use **gwzbasic** (gwzbasic.exe or gwzbasic.py
+must sit next to gwibasic).
 
 ---
 
@@ -296,11 +217,10 @@ build with the Microsoft C compiler path (gwcbasic + cl.exe) instead.
 
     python gwibasic.py                # interactive GW-BASIC
     python gwibasic.py prime.bas      # run a program file
-    python gwcbasic.py prime.bas      # prime.bas -> prime.exe (native, MSVC)
     python gwzbasic.py prime.bas      # prime.bas -> prime.exe (native, embedded mycc)
     prime.exe                         # runs standalone — no Python needed
 
     ' Or live inside the interpreter:
     READY> LOAD PRIME.BAS
-    READY> COMPILE        ' -> prime.exe (gwzbasic by default; --mscc for MSVC)
+    READY> COMPILE        ' -> prime.exe (gwzbasic)
     READY> CRUN           ' run it in its own window/console
