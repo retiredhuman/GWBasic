@@ -204,6 +204,7 @@ toolchain on the build machine and nothing to redistribute.
 | *(none)* | Native compile and link each .bas to a self-contained .exe |
 | `--vm` | Use the legacy VM (bytecode) codegen — diagnostic fallback only |
 | `--keep-c` | Also save the generated `<name>.c` next to the source |
+| `--keep-asm` | Also save a human-readable machine-code listing `<name>.asm` next to the source (`BasicLine<n>:` markers show each BASIC line's start) |
 | `--c-only` | Generate the .c only; skip the compile/link step |
 
 ### Relationship to gwibasic's COMPILE
