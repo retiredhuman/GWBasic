@@ -4811,16 +4811,20 @@ class GosubEntry:
     single-line IF's THEN/ELSE actions, the list of continuation steps
     (see _exec_action_steps) a RETURN executes before continuing after
     the IF; if_line is that IF's own line (for ERL / break messages while
-    the steps run)."""
-    __slots__ = ('line', 'stmt_idx', 'trap_key', 'cont', 'if_line')
+    the steps run.  while_depth is the while_stack length at GOSUB time:
+    the RETURN that pops the entry truncates while_stack back to it, so a
+    WHILE inside the subroutine cannot leak its frame."""
+    __slots__ = ('line', 'stmt_idx', 'trap_key', 'cont', 'if_line',
+                 'while_depth')
 
     def __init__(self, line, stmt_idx=0, trap_key=None, cont=None,
-                 if_line=None):
+                 if_line=None, while_depth=0):
         self.line = line
         self.stmt_idx = stmt_idx
         self.trap_key = trap_key
         self.cont = cont
         self.if_line = if_line
+        self.while_depth = while_depth
 
 
 class Return(Exception):
@@ -6631,7 +6635,10 @@ class Parser:
                 break
             word = tok[1].upper()
             self.advance()
-            if not word.isalpha():
+            # A name may carry digits (F10, CK1): only a leading letter is
+            # required.  Rejecting them used to truncate the whole list at
+            # the first digit-bearing name, silently.
+            if not (word[:1].isalpha() and word.isalnum()):
                 continue
             if len(word) == 1:
                 # A single letter may form a range: A-Z -> names A..Z.
@@ -11062,15 +11069,31 @@ class Interpreter:
             body_start = (self.pc, self.cur_stmt_idx + 1)
         else:
             body_start = (self.next_line_map.get(self.pc), 0)
-        self.while_stack.append((self.pc, self.cur_stmt_idx, body_start))
+        self.while_stack.append((self.pc, self.cur_stmt_idx, body_start,
+                                 wend_line))
 
     def do_wend(self):
         if not self.while_stack:
             raise BasicError("WEND without WHILE")
-        while_line, while_idx, _ = self.while_stack.pop()
+        while_line, while_idx, _, _ = self.while_stack.pop()
         # Re-execute the WHILE so its condition is re-tested and the stack
         # entry re-pushed (same pattern as DO/LOOP's back-edge).
         raise Goto(while_line, while_idx)
+
+    def _unwind_while_to(self, line):
+        """Drop the WHILE frames a jump abandons: a frame survives only
+        while its [WHILE..WEND] line range contains the target, and only
+        down to the while_stack depth saved by the innermost GOSUB entry
+        (frames pushed before the current call belong to the caller)."""
+        st = self.while_stack
+        floor = 0
+        if self.gosub_stack:
+            floor = self.gosub_stack[-1].while_depth
+        while len(st) > floor:
+            wl, _wi, _bs, wend_ln = st[-1]
+            if wl <= line <= wend_ln:
+                break
+            st.pop()
 
     def _on_index(self, expr, lines):
         # GW-BASIC rounds the (non-integer) value, then requires 1..len(lines);
@@ -12532,6 +12555,7 @@ class Interpreter:
                 # trap path.
                 self._trap_or_raise(BasicError("Undefined line number"))
             else:
+                self._unwind_while_to(g.line)
                 self._filter_skip_else(g.line)
                 self.pc = g.line
                 self.pc_stmt = g.stmt_idx
@@ -12583,7 +12607,8 @@ class Interpreter:
                 else:
                     line, stmt_idx = self.next_line_map.get(self.pc), 0
                 self.gosub_stack.append(GosubEntry(line, stmt_idx, g.trap_key,
-                                                   cont, if_line))
+                                                   cont, if_line,
+                                                   len(self.while_stack)))
                 self.pc = g.line
                 self.pc_stmt = 0
         except Return as r:
@@ -12601,6 +12626,7 @@ class Interpreter:
                         t['in_trap'] = False
                         self._rearm_key(n)
                 self._resume_actions = None
+                self._unwind_while_to(r.line)
                 self._filter_skip_else(r.line)
                 self.pc = r.line
                 self.pc_stmt = 0
@@ -12613,6 +12639,7 @@ class Interpreter:
                 self._trap_or_raise(BasicError("RETURN without GOSUB"))
             else:
                 entry = self.gosub_stack.pop()
+                del self.while_stack[entry.while_depth:]
                 if entry.trap_key is not None:
                     # The GOSUB was entered by an ON KEY(n) trap: re-arm
                     # the event (automatic ON, manual ON KEY) unless the
@@ -13884,7 +13911,7 @@ class WayneCompiler:
         elif tag == 'wend':
             L.append('%sif not g.while_stack:' % ind)
             L.append('%s    raise BE("WEND without WHILE")' % ind)
-            L.append('%s_wl, _wi, _ = g.while_stack.pop()' % ind)
+            L.append('%s_wl, _wi, _, _ = g.while_stack.pop()' % ind)
             L.append('%sgoto_fast(g, _wl, _wi); return 1' % ind)
         elif tag == 'do':
             cond = stmt[1]
@@ -14349,7 +14376,8 @@ class WayneCompiler:
         L.append('%s        if g.cur_stmt_idx + 1 < len(g.cur_line)'
                  % ind)
         L.append('%s        else (g.next_line_map.get(g.pc), 0))' % ind)
-        L.append('%sg.while_stack.append((g.pc, g.cur_stmt_idx, _bs))' % ind)
+        L.append('%sg.while_stack.append((g.pc, g.cur_stmt_idx, _bs, _wl))'
+                 % ind)
 
     # -- IF ------------------------------------------------------------------ #
     def _actions_simple(self, actions):
@@ -14592,6 +14620,7 @@ def _wayne_run_loop(g, fns):
                 # trap path.
                 g._trap_or_raise(BasicError("Undefined line number"))
             else:
+                g._unwind_while_to(e.line)
                 g._filter_skip_else(e.line)
                 g.pc = e.line
                 g.pc_stmt = e.stmt_idx
@@ -14630,7 +14659,8 @@ def _wayne_run_loop(g, fns):
                 else:
                     line_c, stmt_c = g.next_line_map.get(g.pc), 0
                 g.gosub_stack.append(GosubEntry(line_c, stmt_c, e.trap_key,
-                                                cont, if_line))
+                                                cont, if_line,
+                                                len(g.while_stack)))
                 g.pc = e.line
                 g.pc_stmt = 0
         except Return as r:
@@ -14645,6 +14675,7 @@ def _wayne_run_loop(g, fns):
                         tr['in_trap'] = False
                         g._rearm_key(n)
                 g._resume_actions = None
+                g._unwind_while_to(r.line)
                 g._filter_skip_else(r.line)
                 g.pc = r.line
                 g.pc_stmt = 0
@@ -14653,6 +14684,7 @@ def _wayne_run_loop(g, fns):
                 g._trap_or_raise(BasicError("RETURN without GOSUB"))
             else:
                 entry = g.gosub_stack.pop()
+                del g.while_stack[entry.while_depth:]
                 if entry.trap_key is not None:
                     g._rearm_key(entry.trap_key)
                 g._resume_actions = None
