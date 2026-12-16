@@ -13,6 +13,11 @@ no Python install needed. And with `gwzbasic`, any BASIC program you write
 can be compiled into its own standalone .exe — no Python, no interpreter, no
 external files at runtime.
 
+Note: Prebuilt executables are packaged and available in the release page. A 
+Python install is only needed if gwibasic.py and/or gwzbasic.py are used. The
+executables require no additional 3rd party packages to run, they are entirely
+self contained.
+
 ---
 
 ## 1. gwibasic.py / gwibasic.exe — the Interpreter
@@ -24,8 +29,8 @@ on-line HELP system, a virtual 80x25 text screen, a lazy-opened graphics
 window, PC-speaker-style sound, and real music playback.
 
 ### How it works
-- **Startup:** `python gwibasic.py` starts the interactive REPL;
-  `python gwibasic.py program.bas` loads and runs a file immediately.
+- **Startup:** `gwibasic.py` starts the interactive REPL;
+  `gwibasic.py program.bas` loads and runs a file immediately.
   `--nogui` forces headless mode; `--gui` is accepted but no longer needed
   (the graphics window opens by itself the moment a program uses it).
 - **Execution:** statements are tokenized, parsed, and run by a fast
@@ -83,7 +88,7 @@ Other immediate-mode commands:
 
 ### The IDE: `--ide`
 
-`python gwibasic.py --ide` (or `gwibasic.py --ide [program.bas]`) replaces the
+`gwibasic.py --ide` (or `gwibasic.py --ide [program.bas]`) replaces the
 terminal with a full graphical integrated development environment built into
 the same file — no separate script, no extra install. The console window is
 hidden and the IDE becomes the interpreter's terminal; any .bas files named on
