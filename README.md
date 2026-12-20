@@ -1,26 +1,49 @@
-# GW-BASIC for Windows — gwibasic & gwzbasic
+# GW-BASIC for Windows — gwbasic, gwibasic & gwzbasic
 
-A modern GW-BASIC remake for Windows, in two single-file programs:
+A modern GW-BASIC remake for Windows, in three single-file programs:
 
 | File | What it is |
 |------|------------|
+| `gwbasic.py` | The merged **interpreter + IDE + native compiler**; terminal mode by default, with `--ide` and `--c` modes |
 | `gwibasic.py` | The GW-BASIC **interpreter** (with a new simplified Integrated Development Environment) |
 | `gwzbasic.py` | The GW-BASIC **native compiler** (.bas → native Windows .exe) —a fully self-contained compiler 
 
-Both scripts can themselves be packaged with PyInstaller into
-**self-contained .exe files** (`gwibasic.exe`, `gwzbasic.exe`) that run with
-no Python install needed. And with `gwzbasic`, any BASIC program you write
-can be compiled into its own standalone .exe — no Python, no interpreter, no
+The scripts can themselves be packaged with PyInstaller into
+**self-contained .exe files** (`gwbasic.exe`, `gwibasic.exe`, `gwzbasic.exe`) that run with
+no Python install needed. With `gwbasic --c` or `gwzbasic`, any BASIC program
+you write can be compiled into its own standalone .exe — no Python, no interpreter, no
 external files at runtime.
 
-Note: Prebuilt executables are packaged and available in the release page. A 
-Python install is only needed if gwibasic.py and/or gwzbasic.py are used. The
+Note: Prebuilt executables for gwbasic, gwibasic and gwzbasic are available in the release page. A 
+Python install is only needed if gwbasic.py, gwibasic.py, and/or gwzbasic.py are used. The
 executables require no additional 3rd party packages to run, they are entirely
 self contained.
 
 ---
 
-## 1. gwibasic.py / gwibasic.exe — the Interpreter
+## 1. gwbasic.py / gwbasic.exe — merged interpreter, IDE & native compiler
+
+### What it is
+`gwbasic.py` combines the interpreter, IDE, and native compiler from `gwibasic.py` and `gwzbasic.py` into one self-contained file. It uses one parser and one embedded compiler toolchain.
+
+### Command-line modes
+
+    gwbasic.py                 # terminal REPL (default)
+    gwbasic.py program.bas     # run a file in terminal mode
+    gwbasic.py --ide [program.bas]
+    gwbasic.py --c [compiler options] <prog.bas> [more.bas ...]
+
+- With no mode option, `gwbasic.py` starts in terminal mode.
+- `--ide` opens the IDE and accepts an optional program path, but no additional options.
+- `--c` selects compiler mode and accepts `--vm`, `--keep-c`, `--keep-asm`, `--c-only`, and `--native`.
+- `--c` and `--ide` cannot be used together. 
+
+### Relationship to the other programs
+`gwbasic` uses its embedded native compiler for `COMPILE` through its own `--c` mode, so it does not require a separate `gwzbasic.py` or `gwzbasic.exe`. The original `gwibasic.py` and standalone `gwzbasic.py` remain available as separate programs.
+
+---
+
+## 2. gwibasic.py / gwibasic.exe — the Interpreter
 
 ### What it is
 A from-scratch GW-BASIC interpreter in one Python file. It boots with the
@@ -31,8 +54,6 @@ window, PC-speaker-style sound, and real music playback.
 ### How it works
 - **Startup:** `gwibasic.py` starts the interactive REPL;
   `gwibasic.py program.bas` loads and runs a file immediately.
-  `--nogui` forces headless mode; `--gui` is accepted but no longer needed
-  (the graphics window opens by itself the moment a program uses it).
 - **Execution:** statements are tokenized, parsed, and run by a fast
   compile-to-Python engine; errors are reported GW-BASIC style and never
   crash the interpreter.
@@ -178,7 +199,7 @@ YEAR XSZ YSZ` — plus user `DEF FN` functions.
 
 ---
 
-## 2. gwzbasic.py / gwzbasic.exe — the Native GWBasic Compiler
+## 3. gwzbasic.py / gwzbasic.exe — the Native GWBasic Compiler
 
 ### What it is
 A single-file **GW-BASIC-to-native compiler** — a **replacement** for the
@@ -212,20 +233,23 @@ toolchain on the build machine and nothing to redistribute.
 | `--keep-asm` | Also save a human-readable machine-code listing `<name>.asm` next to the source (`BasicLine<n>:` markers show each BASIC line's start) |
 | `--c-only` | Generate the .c only; skip the compile/link step |
 
-### Relationship to gwibasic's COMPILE
-gwibasic's `COMPILE`/`CRUN` use **gwzbasic** (gwzbasic.exe or gwzbasic.py
-must sit next to gwibasic).
+### Relationship to COMPILE
+`gwibasic`'s `COMPILE`/`CRUN` use **gwzbasic** (gwzbasic.exe or gwzbasic.py
+must sit next to gwibasic). `gwbasic`'s `COMPILE` uses its embedded compiler through `gwbasic --c`, so no separate gwzbasic file is required.
 
 ---
 
-## Quick start
+## Quick start examples:
 
-    python gwibasic.py                # interactive GW-BASIC
-    python gwibasic.py prime.bas      # run a program file
-    python gwzbasic.py prime.bas      # prime.bas -> prime.exe (native, embedded mycc)
+    gwbasic.py                # merged terminal REPL (default)
+    gwbasic.py --ide          # merged IDE
+    gwbasic.py --c prime.bas  # merged native compiler: prime.bas -> prime.exe
+    gwibasic.py               # original interactive GW-BASIC
+    gwibasic.py prime.bas      # run a program file
+    gwzbasic.py prime.bas      # prime.bas -> prime.exe (native, embedded mycc)
     prime.exe                         # runs standalone — no Python needed
 
-    ' Or live inside the interpreter:
+    ' Or live inside gwibasic:
     READY> LOAD PRIME.BAS
     READY> COMPILE        ' -> prime.exe (gwzbasic)
     READY> CRUN           ' run it in its own window/console
