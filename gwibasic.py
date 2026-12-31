@@ -459,14 +459,14 @@ class FileIO:
                 # type specified by the variable name).
                 try:
                     v = float(part)
+                    if math.isnan(v):
+                        raise ValueError("nan")
                     if math.isinf(v):
                         # Out-of-range value in the file: same
                         # "Overflow" error as an out-of-range
                         # constant (see parse_number).
                         raise BasicError("Overflow")
                     val = int(v) if v == int(v) else v
-                    if isinstance(val, float) and classify_number(part) == 'single':
-                        val = round_single(val)
                     values.append(val)
                 except ValueError:
                     raise BasicError("Type mismatch")
@@ -488,14 +488,14 @@ class FileIO:
                 # otherwise a string - an untyped variable can hold either.
                 try:
                     v = float(part)
+                    if math.isnan(v):
+                        raise ValueError("nan")
                     if math.isinf(v):
                         # Out-of-range value in the file: same
                         # "Overflow" error as an out-of-range
                         # constant (see parse_number).
                         raise BasicError("Overflow")
                     val = int(v) if v == int(v) else v
-                    if isinstance(val, float) and classify_number(part) == 'single':
-                        val = round_single(val)
                     values.append(val)
                 except ValueError:
                     values.append(part)
@@ -6826,8 +6826,12 @@ class Parser:
                 recnum = self.parse_expression()
                 var = None
             else:
+                # Manual two-argument GET takes a record-number expression
+                # here.  The expression is kept in the target slot so the
+                # BINARY-mode GET variable extension can still assign to a
+                # simple variable/array; the runtime decides by file mode.
                 recnum = None
-                var = self.parse_var_or_arr()
+                var = self.parse_expression()
         return ('get', filenum, recnum, var)
 
     def parse_put(self):
@@ -8028,6 +8032,7 @@ class Interpreter:
         self._def_fn_active = set()
         self.error_handler = None
         self.error_line = None
+        self.error_stmt_idx = None
         self._in_error_handler = False
         self._resume_suppress = False
         self._trapped_error = None
@@ -8118,6 +8123,7 @@ class Interpreter:
         self._def_fn_active = set()
         self.error_handler = None
         self.error_line = None
+        self.error_stmt_idx = None
         self._in_error_handler = False
         self._resume_suppress = False
         self._trapped_error = None
@@ -9171,13 +9177,15 @@ class Interpreter:
             # Manual EXP: calculated in single-precision.
             return self._single(math.exp(args[0]))
         if name == 'RND':
-            # GW-BASIC: RND(0) returns the last value; RND(-1) re-seeds with
-            # the system timer; RND(x>0) returns the next random number.
+            # GW-BASIC: RND(0) returns the last value; RND(x<0) re-seeds the
+            # generator with that argument (so the same negative argument
+            # yields the same first value); RND(x>0) returns the next
+            # random number.
             x = args[0] if args else 1
             if x == 0:
                 return self._last_rnd
             if x < 0:
-                self.random.seed()
+                self.random.seed(x)
             self._last_rnd = self.random.random()
             return self._last_rnd
         if name == 'SGN':
@@ -10755,13 +10763,14 @@ class Interpreter:
                     except ValueError:
                         ok = False
                         break
+                    if math.isnan(v):
+                        ok = False
+                        break
                     if math.isinf(v):
                         self.write("Overflow", newline=True)
                         ok = False
                         break
                     val = int(v) if v == int(v) else v
-                    if isinstance(val, float) and classify_number(part) == 'single':
-                        val = round_single(val)
                     values.append(val)
                 elif part.startswith('"') and part.endswith('"') and len(part) >= 2:
                     # Quoted data is a string for any remaining target.
@@ -10777,6 +10786,12 @@ class Interpreter:
                         # INPUT# and assignment).
                         values.append(part)
                     else:
+                        if math.isnan(v):
+                            # NaN is not a GW-BASIC numeric constant; an
+                            # untyped target accepts it as a string, as it
+                            # accepts any other non-numeric text.
+                            values.append(part)
+                            continue
                         if math.isinf(v):
                             # Out-of-range value typed at the INPUT prompt:
                             # real GW-BASIC prints "Overflow" and redoes the
@@ -10787,8 +10802,6 @@ class Interpreter:
                             ok = False
                             break
                         val = int(v) if v == int(v) else v
-                        if isinstance(val, float) and classify_number(part) == 'single':
-                            val = round_single(val)
                         values.append(val)
             if not ok:
                 self.write("?Redo from start\n")
@@ -11005,8 +11018,10 @@ class Interpreter:
         # RESUME or RESUME 0 resumes at the statement that caused the error.
         if line is None or int(line) == 0:
             target = self.error_line
+            target_idx = self.error_stmt_idx or 0
         else:
             target = int(line)
+            target_idx = 0
         # Clear error_line (a fresh error at/after the target may trap again)
         # and arm a one-shot re-run guard: RESUME/RESUME 0 re-executes the
         # statement that errored, and if it errors AGAIN it must abort rather
@@ -11015,21 +11030,31 @@ class Interpreter:
         # error on that line, or discarded once the line has executed cleanly,
         # so a genuinely NEW error on a LATER line still traps normally.
         self.error_line = None
+        self.error_stmt_idx = None
         self._resume_suppress = True
-        raise Goto(target, 0, True)
+        raise Goto(target, target_idx, True)
 
     def do_resume_next(self):
         if self.error_line is None:
             raise BasicError("RESUME without error")
-        nxt = self.next_line_map.get(self.error_line)
-        # Clear error_line; RESUME NEXT resumes at the line AFTER the erroring
-        # one, so there is no re-run of the failing statement to guard against.
+        err_line = self.error_line
+        err_idx = self.error_stmt_idx or 0
+        # Manual RESUME NEXT: resume at the statement immediately following
+        # the one that caused the error (same line if another statement
+        # follows; otherwise the next program line).
+        line_stmts = self.program.get(err_line, [])
+        if err_idx + 1 < len(line_stmts):
+            nxt_line, nxt_idx = err_line, err_idx + 1
+        else:
+            nxt_line, nxt_idx = self.next_line_map.get(err_line), 0
+        # Clear error_line; RESUME NEXT does not re-run the failing statement.
         # The handler flag is disarmed when the Goto is caught (error_line is
         # None), so a fresh error afterwards traps normally.
         self.error_line = None
-        if nxt is None:
+        self.error_stmt_idx = None
+        if nxt_line is None:
             raise Stop()
-        raise Goto(nxt, 0, True)
+        raise Goto(nxt_line, nxt_idx, True)
 
     def do_restore(self, line=None):
         if line is None:
@@ -11289,6 +11314,21 @@ class Interpreter:
         filenum = int(self.eval(stmt[1]))
         recnum = self.eval(stmt[2]) if stmt[2] is not None else None
         var = stmt[3]
+        fh = self.files._get(filenum)
+        if recnum is None and var is not None and fh.mode == 'RANDOM':
+            # Manual GETF: GET #n, record-number-expression reads that
+            # record into the FIELD variables.  Keep the project's
+            # string-variable extension (GET #n, A$) for compatibility.
+            if not (var[0] in ('var', 'arr') and
+                    self.var_type(var[1]) == 'string'):
+                try:
+                    rv = self.eval(var)
+                    if isinstance(rv, str):
+                        raise ValueError("string record number")
+                    recnum = int(rv)
+                except (TypeError, ValueError):
+                    raise BasicError("Type mismatch")
+                var = None
         # Omitted record number: the next record after the last GET
         # (manual GETF).
         if recnum is None:
@@ -11352,10 +11392,29 @@ class Interpreter:
     def do_put(self, stmt):
         filenum = int(self.eval(stmt[1]))
         recnum = self.eval(stmt[2]) if stmt[2] is not None else None
+        data = stmt[3]
+        fh = self.files._get(filenum)
+        if recnum is None and data is not None and fh.mode == 'RANDOM':
+            # Manual PUTF: PUT #n, record-number-expression writes the
+            # FIELD variables to that record.  A string expression is the
+            # project's data extension (PUT #n, "text") and is written to
+            # the next record as before.
+            value, kind = self.eval_with_kind(data)
+            if not isinstance(value, str):
+                recnum = int(value)
+                record = self._build_record(filenum)
+                self.files.put_record(filenum, recnum, record)
+                return
+            recnum = self.files.next_rec(filenum)
+            self.files.put(
+                filenum, recnum, True, value,
+                fmt=lambda v, _k=kind: (
+                    _fmt_num(v) if _k == 'single'
+                    else self.format_number_kind(v, _k)))
+            return
         # Omitted record number -> the next available record (manual PUTF).
         if recnum is None:
             recnum = self.files.next_rec(filenum)
-        data = stmt[3]
         if data is None:
             record = self._build_record(filenum)
             self.files.put_record(filenum, recnum, record)
@@ -11488,6 +11547,10 @@ class Interpreter:
             self.build_data_pool()
             self.reset_state()
             self.fields = {}
+            # RUN filename replaces the whole program.  Invalidate the
+            # compiled-code cache so a compiled run loop recompiles the
+            # newly loaded program instead of dispatching old line functions.
+            self._compiled = None
             target = self.lines[0] if self.lines else None
             if target is None:
                 raise Stop()
@@ -12672,6 +12735,11 @@ class Interpreter:
                 # the statements after the IF on the same line.
                 self.pc = self._resume_actions[2]
                 self.pc_stmt = self._resume_actions[3]
+            elif self.pc is not None and \
+                    self.cur_stmt_idx + 1 < len(self.cur_line):
+                # CONT resumes at the statement immediately after STOP on
+                # the same line, not at the next line.
+                self.pc_stmt = self.cur_stmt_idx + 1
             else:
                 # Advance past the break so CONT resumes at the following
                 # line (a trace stop already leaves pc at the next line).
@@ -12713,9 +12781,11 @@ class Interpreter:
             # direct-mode errors).
             self.vars['ERL'] = self.pc if self.pc is not None else 65535
             self.error_line = self.pc
+            self.error_stmt_idx = self.cur_stmt_idx
             self._trapped_error = str(e)
             self._in_error_handler = True
             self.pc = self.error_handler
+            self.pc_stmt = 0
             self._filter_skip_else(self.pc)
         else:
             self._stopped = False
@@ -14555,6 +14625,24 @@ def _wayne_run_loop(g, fns):
     _step_line replaced by a call to the generated line function.  The
     exception handlers below are _step_line's, verbatim."""
     while g.pc is not None:
+        # An in-program RUN filename invalidates the compiled cache.  Build
+        # line functions for the newly loaded program before dispatching;
+        # if it cannot be compiled, finish with the interpreter loop.
+        if getattr(g, '_compiled', None) is not fns:
+            if getattr(g, '_compiled', None) is None:
+                try:
+                    fns = compile_program(g)
+                    g._compiled = fns
+                except CompileSkip:
+                    g._compiled = False
+                    g._run_loop()
+                    return
+            else:
+                fns = g._compiled
+                if not isinstance(fns, dict):
+                    g._compiled = False
+                    g._run_loop()
+                    return
         # Drain the window's Tk queue (throttled) BEFORE the stop check.
         g.screen.pump_if_due()
         if g.screen._stop_requested:
@@ -14704,6 +14792,11 @@ def _wayne_run_loop(g, fns):
             if g._resume_actions is not None:
                 g.pc = g._resume_actions[2]
                 g.pc_stmt = g._resume_actions[3]
+            elif g.pc is not None and \
+                    g.cur_stmt_idx + 1 < len(g.program.get(g.pc, [])):
+                # CONT resumes at the statement immediately after STOP on
+                # the same line, not at the next line.
+                g.pc_stmt = g.cur_stmt_idx + 1
             else:
                 # Advance past the break so CONT resumes at the following
                 # line (a trace stop already leaves pc at the next line).
@@ -17593,7 +17686,7 @@ HELP_FUNCTIONS = {
   "examples": [
    "10 FOR I=1 TO 5\n20 PRINT INT(RND*101);\n30 NEXT\nRUN\n 53 30 31 51 5\nGenerates five pseudo-random numbers within the range of 0-100."
   ],
-  "note": "In this interpreter RND(-1) re-seeds the generator with the system timer."
+  "note": "In this interpreter RND(x<0) re-seeds the generator with that argument."
  },
  "RGB": {
   "title": "RGB Function",
