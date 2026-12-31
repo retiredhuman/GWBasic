@@ -36515,7 +36515,7 @@ def _rmtree_retry(path, attempts=8, delay=0.25):
         if not os.path.exists(path):
             return True
         time.sleep(delay)
-    print("gwzbasic: note: work folder %s could not be deleted" % path)
+    print("Note: work folder %s could not be deleted" % path)
     return False
 
 
@@ -36613,7 +36613,7 @@ def build_one(genc, workdir, bas, keep_c=False, keep_asm=False,
         if os.path.exists(candidate):
             bas = candidate
     if not os.path.exists(bas):
-        print("gwzbasic: file not found: %s" % bas)
+        print("File not found: %s" % bas)
         return False
     name = stem_of(bas)
     src_dir = os.path.dirname(bas)
@@ -36627,12 +36627,12 @@ def build_one(genc, workdir, bas, keep_c=False, keep_asm=False,
             genc.generate(bas, out_c)
     except SystemExit as e:
         if str(e.code):
-            print("gwzbasic: %s" % e.code)
+            print("%s" % e.code)
         return False
     if keep_c or c_only:
         out_c_saved = os.path.join(src_dir, name + ".c")
         shutil.copyfile(out_c, out_c_saved)
-        print("gwzbasic: %s -> %s (%d bytes)" %
+        print("%s -> %s (%d bytes)" %
               (name + ".bas", out_c_saved, os.path.getsize(out_c_saved)))
     if c_only:
         return True
@@ -36640,7 +36640,7 @@ def build_one(genc, workdir, bas, keep_c=False, keep_asm=False,
         try:
             os.remove(out_exe)
         except PermissionError:
-            print("gwzbasic: cannot overwrite %s (file in use?)" % out_exe)
+            print("Cannot overwrite %s (file in use?)" % out_exe)
             return False
     # ---- Accumulate ALL C in memory; only the .exe lands next to the
     # source.  Runtime C comes straight from the EMBEDDED blobs (never
@@ -36667,20 +36667,20 @@ def build_one(genc, workdir, bas, keep_c=False, keep_asm=False,
             if native:
                 out_asm = os.path.join(src_dir, name + ".asm")
                 tc.write_listing(out_asm)
-                print("gwzbasic: %s -> %s (%d bytes)" %
+                print("%s -> %s (%d bytes)" %
                       (name + ".asm", out_asm, os.path.getsize(out_asm)))
             else:
-                print("gwzbasic: note: --keep-asm ignored in --vm mode "
+                print("Note: --keep-asm ignored in --vm mode "
                       "(no machine code)")
     except (MyccError, OSError) as e:
-        print("gwzbasic: COMPILE-FAIL %s" % name)
+        print("COMPILE-FAIL %s" % name)
         for line in str(e).splitlines()[-15:]:
             print("    " + line)
         return False
     finally:
         if tc is not None:
             tc.close()
-    print("gwzbasic: %s -> %s (%d bytes)"
+    print("%s -> %s (%d bytes)"
           % (name + ".bas", os.path.relpath(out_exe), os.path.getsize(out_exe)))
     return True
 
@@ -36690,7 +36690,7 @@ def _compiler_main(argv):
         print(__doc__.strip())
         return 2
     if ctypes.sizeof(ctypes.c_void_p) != 8:
-        print("gwzbasic: 64-bit Python required (embedded mycc is x86_64)")
+        print("64-bit Python required (embedded mycc is x86_64)")
         return 2
     # Parse the optional flags (may appear anywhere in argv); everything
     # else is a .bas path.  NATIVE is the default; --vm selects the legacy
@@ -36715,7 +36715,7 @@ def _compiler_main(argv):
     try:
         os.makedirs(workdir)
     except OSError as e:
-        print("gwzbasic: cannot create work folder %s (%s)" % (workdir, e))
+        print("Cannot create work folder %s (%s)" % (workdir, e))
         return 2
     try:
         for fname, b64 in EMBEDDED.items():
